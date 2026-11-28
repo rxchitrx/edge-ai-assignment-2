@@ -59,7 +59,7 @@ static FeaturePipeline feat;
 static float *fbuf = nullptr; static int fcount = 0;   // window being filled
 static float *fout = nullptr;
 struct Stats {
-  uint32_t framesOk, badCrc, badLen, seqGaps, dup, samples, storeFull, featSent;
+  uint32_t framesOk, badCrc, badLen, seqGaps, dup, samples, streamPos, pktSamples, storeFull, featSent;
   uint32_t maxUs, uartOverflow; uint64_t sumUs; uint32_t t0, tLast; int32_t lastSeq;
 } st;
 static int fmtBytes = 2; static float qmaxInv = 1.0f / 32767.0f, scale = 1.0f;
@@ -88,7 +88,7 @@ static void pushSamples(Stream &s, const uint8_t *p, size_t nbytes) {
       feat.compute(fbuf, fout);
       uint32_t us = micros() - t;
       st.maxUs = max(st.maxUs, us); st.sumUs += us;
-      uint32_t first = st.samples + i + 1 - feat.c.win;   // index of the frame's first sample
+      uint32_t first = st.streamPos + i + 1 - feat.c.win; // true stream index of frame's first sample
       uint32_t frameNo = st.featSent++;
       static uint8_t pay[8 + 4 * 128];                     // first_sample, compute_us, features
       memcpy(pay, &first, 4); memcpy(pay + 4, &us, 4); memcpy(pay + 8, fout, 4 * feat.outSize());
@@ -98,6 +98,7 @@ static void pushSamples(Stream &s, const uint8_t *p, size_t nbytes) {
     }
   }
   st.samples += n;
+  st.streamPos += n;
 }
 
 static void finishStream(Stream &s, const char *why) {
@@ -191,10 +192,18 @@ static void runStream(Stream &s, const char *line) {
     char type = buf[2]; have = 0;
     if (crc32(buf + 2, 7 + len) != crc) { st.badCrc++; continue; }
     if ((int32_t)seq <= st.lastSeq) { st.dup++; continue; }
-    if (st.lastSeq >= 0 && (int32_t)seq != st.lastSeq + 1) st.seqGaps += seq - st.lastSeq - 1;
+    uint32_t gap = (st.lastSeq >= 0 && (int32_t)seq != st.lastSeq + 1) ? (seq - st.lastSeq - 1) : 0;
+    if (gap) st.seqGaps += gap;
     st.lastSeq = seq; st.framesOk++; st.tLast = millis();
     if (type == 'E') { finishStream(s, "end"); return; }
     if (type != 'D') continue;
+    size_t n = len / fmtBytes;
+    if (!st.pktSamples && n) st.pktSamples = n;
+    if (gap && st.pktSamples) {
+      // Reset sliding window and snap streamPos to true packet offset so lost packets never shift labels
+      fcount = 0;
+      st.streamPos = seq * st.pktSamples;
+    }
     if (storeBuf) {
       size_t room = storeCap - storeLen, k = len < room ? len : room;
       memcpy(storeBuf + storeLen, buf + 9, k); storeLen += k;
