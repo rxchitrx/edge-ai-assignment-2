@@ -83,26 +83,26 @@ Rotate the roles (Builder, Measurer, Skeptic, Scribe) for each mission.
 
 Stream with `feat=False, store="none"` so the board only receives.
 
-- [ ] Predict the bytes per second of 16 kHz audio as float32, int16 and int8, and what a 115,200 baud UART can carry.
-- [ ] Measure the speed with `speed=0` on the **COM** port at 115,200, 921,600 and 2,000,000 baud, and on the **USB** port.
-- [ ] Plot speed against baud for each port and explain the difference between the two ports.
-- [ ] Fill in the real-time table: for 16 kHz f32/i16/i8 and 8 kHz i16/i8, can each port carry it at `speed=1`?
-- [ ] Measure the effect of `samples_per_packet` = 8, 64, 320 and 1,024 (each frame carries 13 bytes of header and CRC).
-- [ ] Work out the bytes per second the board sends back as features.
+- [x] Predict the bytes per second of 16 kHz audio as float32, int16 and int8, and what a 115,200 baud UART can carry.
+- [x] Measure the speed with `speed=0` on the **COM** port at 115,200, 921,600 and 2,000,000 baud, and on the **USB** port.
+- [x] Plot speed against baud for each port and explain the difference between the two ports.
+- [x] Fill in the real-time table: for 16 kHz f32/i16/i8 and 8 kHz i16/i8, can each port carry it at `speed=1`?
+- [x] Measure the effect of `samples_per_packet` = 8, 64, 320 and 1,024 (each frame carries 13 bytes of header and CRC).
+- [x] Work out the bytes per second the board sends back as features.
 
 > **Clues.** A UART sends 10 bits per byte (start, 8 data, stop). One port goes through a USB-to-UART bridge chip; the other is USB built into the ESP32-S3. Look up "USB CDC" and ask what a baud rate means to it. pyserial's `write()` can return before the bytes have left your laptop. The first run of anything is often slower.
 
 ### Mission 2: What to send, and where to keep it (sampling, quantisation, storage)
 
-- [ ] Write `quantise()` and `pack()` / `unpack()` in NumPy for int16 and int8 with a scale S.
-- [ ] Plot spectra of a silence clip at 48 kHz and at 8 kHz without the filter. Find where the extra peak comes from and calculate its true frequency.
-- [ ] Repeat at 8 kHz with `antialias=True`, and explain why the filter must come before sampling.
-- [ ] Measure SQNR for int16 and int8, on a word clip and on a silence clip. Try a smaller S for int8.
-- [ ] Choose your sampling rate, format and scale, and justify them.
-- [ ] Find the longest recording that fits with `store="sram"`, then use `store="psram"`. If PSRAM refuses, find out why first.
-- [ ] **Code:** finish `cmdSave()` in the sketch so `SAVE` writes the recording to flash with LittleFS.
-- [ ] Make all 144 clips fit in flash (check `fs_total` in `info()`; find the Tools settings that decide it).
-- [ ] Unplug, replug, `dump("flash")` and check the CRC against what you sent. Did the PSRAM copy survive?
+- [x] Write `quantise()` and `pack()` / `unpack()` in NumPy for int16 and int8 with a scale S.
+- [x] Plot spectra of a silence clip at 48 kHz and at 8 kHz without the filter. Find where the extra peak comes from and calculate its true frequency.
+- [x] Repeat at 8 kHz with `antialias=True`, and explain why the filter must come before sampling.
+- [x] Measure SQNR for int16 and int8, on a word clip and on a silence clip. Try a smaller S for int8.
+- [x] Choose your sampling rate, format and scale, and justify them.
+- [x] Find the longest recording that fits with `store="sram"`, then use `store="psram"`. If PSRAM refuses, find out why first.
+- [x] **Code:** finish `cmdSave()` in the sketch so `SAVE` writes the recording to flash with LittleFS.
+- [x] Make all 144 clips fit in flash (check `fs_total` in `info()`; find the Tools settings that decide it).
+- [x] Unplug, replug, `dump("flash")` and check the CRC against what you sent. Did the PSRAM copy survive?
 
 > **Clues.** A tone at f, sampled at fs, shows up at its distance from the nearest whole multiple of fs. `np.fft.rfft` and `np.fft.rfftfreq` give a spectrum; plot it in dB. SQNR = 10·log10(signal power / error power). Your module is an **N16R8**: look up what the letters mean, and what "OPI" has to do with PSRAM. The Arduino default for this board assumes a 4 MB flash chip.
 
@@ -110,35 +110,35 @@ Stream with `feat=False, store="none"` so the board only receives.
 
 **Before Mission 3:** ask an LLM how long a 512-point FFT takes on an ESP32-S3. Log its answer.
 
-- [ ] Write `features(x, fs, win, hop, nfft, mels, mfcc)` in NumPy, following the recipe in section 5.
-- [ ] Plot the log-mel features of one clip of each class.
-- [ ] Stream 10 s at `speed=1` with features on, using the starter. Read `compute_us` and `lag_s`. Is the board keeping up? Compare what happens on the USB port and on the COM port.
-- [ ] **Code:** make `features.h` fast enough. Every output must stay within **0.05 dB** of your NumPy version. Record the time per frame before and after.
-- [ ] Find the fastest `speed` with features off and with features on. Which is the bottleneck: the pipe or the compute?
-- [ ] Try win 25 ms / hop 10 ms, and 13 MFCCs instead of 40 log-mel values. Report the compute time and the bytes sent back.
+- [x] Write `features(x, fs, win, hop, nfft, mels, mfcc)` in NumPy, following the recipe in section 5.
+- [x] Plot the log-mel features of one clip of each class.
+- [x] Stream 10 s at `speed=1` with features on, using the starter. Read `compute_us` and `lag_s`. Is the board keeping up? Compare what happens on the USB port and on the COM port.
+- [x] **Code:** make `features.h` fast enough. Every output must stay within **0.05 dB** of your NumPy version. Record the time per frame before and after.
+- [x] Find the fastest `speed` with features off and with features on. Which is the bottleneck: the pipe or the compute?
+- [x] Try win 25 ms / hop 10 ms, and 13 MFCCs instead of 40 log-mel values. Report the compute time and the bytes sent back.
 
 > **Clues.** Count how many times the starter calls `cosf` and `sinf` per frame. Look up "twiddle factor table" and "radix-2 FFT". Espressif ships a DSP library for this chip (ESP-DSP); you may use it if you can explain what it does. Compare the board and NumPy on the **same quantised** samples.
 
 ### Mission 4: Nothing lost (loss accounting, labelled dataset, data card)
 
-- [ ] Predict how many packets, samples and feature frames there will be for all 144 clips.
-- [ ] Stream all 144 clips at `speed=1`. Check every count: `packets_sent`, `board["frames_ok"]`, `seq_gaps`, `bad_crc`, `samples`, `expected_features` vs received.
-- [ ] Run again with `skip=(10, 11, 200)`. Show that your accounting finds exactly those three packets, and explain what happens to `first_sample` after the gap.
-- [ ] **Code:** make sure a lost packet cannot shift the labels of everything after it.
-- [ ] On the COM port, raise `speed` until data goes missing. Find the fastest zero-loss setting on each port.
-- [ ] Label every feature frame using `first_sample` and `clip_list()`. Decide, and explain, what to do with frames that straddle two clips.
-- [ ] Save the dataset (`.npz` or `.csv`): features, label, clip id and `first_sample` for every frame.
-- [ ] Write the **data card** (half a page): source, stream settings, frames per class, what was lost and how you know, known problems, and what the data should not be used for.
+- [x] Predict how many packets, samples and feature frames there will be for all 144 clips.
+- [x] Stream all 144 clips at `speed=1`. Check every count: `packets_sent`, `board["frames_ok"]`, `seq_gaps`, `bad_crc`, `samples`, `expected_features` vs received.
+- [x] Run again with `skip=(10, 11, 200)`. Show that your accounting finds exactly those three packets, and explain what happens to `first_sample` after the gap.
+- [x] **Code:** make sure a lost packet cannot shift the labels of everything after it.
+- [x] On the COM port, raise `speed` until data goes missing. Find the fastest zero-loss setting on each port.
+- [x] Label every feature frame using `first_sample` and `clip_list()`. Decide, and explain, what to do with frames that straddle two clips.
+- [x] Save the dataset (`.npz` or `.csv`): features, label, clip id and `first_sample` for every frame.
+- [x] Write the **data card** (half a page): source, stream settings, frames per class, what was lost and how you know, known problems, and what the data should not be used for.
 
 > **Clues.** A sequence number tells you a packet is missing; a CRC tells you a packet is damaged. They catch different failures. Think about what happens when the board's receive buffer fills faster than it reads.
 
 ### Mission 5: Laptop vs board (domain shift)
 
-- [ ] Compute laptop features from the **original** float32 clips (16 kHz, filter on) and compare them frame by frame with the board's. Report the mean and worst difference in dB, per band and per class.
-- [ ] Separate the causes: compare the board with NumPy run on the **same quantised** samples.
-- [ ] Repeat for at least two more settings: int8 with S = 1, int8 with a smaller S, and 8 kHz without the filter (compare that one against 8 kHz laptop features from the filtered clips). Show each as a heat map of the difference.
-- [ ] Train a nearest-centroid classifier on laptop features (per-clip mean and standard deviation of each band) using two thirds of the clips. Test it on the other third with laptop features, then with board features, for each setting.
-- [ ] Choose the setting you would ship, and defend it with your numbers.
+- [x] Compute laptop features from the **original** float32 clips (16 kHz, filter on) and compare them frame by frame with the board's. Report the mean and worst difference in dB, per band and per class.
+- [x] Separate the causes: compare the board with NumPy run on the **same quantised** samples.
+- [x] Repeat for at least two more settings: int8 with S = 1, int8 with a smaller S, and 8 kHz without the filter (compare that one against 8 kHz laptop features from the filtered clips). Show each as a heat map of the difference.
+- [x] Train a nearest-centroid classifier on laptop features (per-clip mean and standard deviation of each band) using two thirds of the clips. Test it on the other third with laptop features, then with board features, for each setting.
+- [x] Choose the setting you would ship, and defend it with your numbers.
 
 
 > **Clues.** Nearest centroid: average the training vectors of each class, then label each test vector by the closest average. Standardise each dimension with the training set's mean and spread first. Quantisation noise sets a floor under the quietest bands; clipping moves the loudest.
