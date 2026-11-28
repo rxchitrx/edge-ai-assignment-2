@@ -96,7 +96,7 @@ class Board:
     def save(self) -> dict:
         """Copy the last stored stream to flash, so it survives a power cut."""
         old = self.ser.timeout
-        self.ser.timeout = max(old, 60)
+        self.ser.timeout = max(old, 180)
         try:
             rep = self.cmd("SAVE")
         finally:
