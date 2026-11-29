@@ -2,59 +2,58 @@
 
 **TO:** Executive Engineering Committee & Smart Doorbell Product Leadership  
 **FROM:** Team 16 (Team MH — Rachit Mittal, Sambhav Badaya, Rishi Agarwal, Samith D)  
-**DATE:** November 28, 2026  
+**DATE:** November 29, 2026  
 **SUBJECT:** Production Engineering Commitment: Sensor Audio Acquisition & Edge Feature Architecture  
 
 ---
 
 ### 1. Executive Summary & Production Specification Commitment
-Following rigorous hardware benchmarking on the ESP32-S3-DevKitC-1 N16R8, Team 16 formally commits to the following production design for the Smart Doorbell audio subsystem:
+Following hardware benchmarking on the ESP32-S3-DevKitC-1 N16R8, Team 16 formally commits to the following production design for the Smart Doorbell audio subsystem:
 
-* **Audio Acquisition Specification:** Sampling rate **$16{,}000\text{ Hz}$**, **Anti-Aliasing Filter Enabled** (63.1 dB attenuation of out-of-band harmonics), **`int16` format** (little-endian signed 16-bit PCM), and **fixed scale $S = 1.0$**.
-* **Pre-Acquisition Scale Selection Rationale:** In a production smart doorbell, acoustic levels cannot be predicted prior to speech. Setting scale $S = 1.0$ maps the digital microphone’s full dynamic range ($[-1.0, +1.0]$) linearly across $[-32768, +32767]$ without risking catastrophic clipping. Our SQNR benchmarks prove that $S = 1.0$ yields **$76.87\text{ dB}$ SQNR** on speech and **$73.53\text{ dB}$ SQNR** on quiet intervals with **0.00% clipping**, maintaining the full acoustic margin required for far-field wake-word detection.
+* **Audio Acquisition Specification:** Sampling rate **$16{,}000\text{ Hz}$**, **Anti-Aliasing Filter Enabled** ($63.1\text{ dB}$ attenuation of Team 16's $6{,}186\text{ Hz}$ regulator whine), **`int16` format** (little-endian signed 16-bit PCM), and **fixed scale $S = 1.0$**.
+* **Pre-Acquisition Scale Selection Rationale:** A doorbell cannot know how loud a visitor will speak before audio arrives. Setting $S = 1.0$ maps the full normalized range $[-1.0, +1.0]$ across $[-32768, +32767]$ with zero clipping risk. Our SQNR measurements confirm **$76.87\text{ dB}$ SQNR** on speech (`on`) and **$73.53\text{ dB}$ SQNR** on quiet intervals (`_silence`) with **$0.00\%$ clipping**—avoiding the `int8` trade-off where shrinking $S$ improves silence ($45.25\text{ dB}$ at $S=0.10$) but severely clips speech ($9.09\text{ dB}$).
 
 ---
 
 ### 2. Physical Transport & Real-Time Margins
-* **Recommended Interface:** Production firmware utilizes the **Native USB Port (USB-CDC)** with fall-back UART operational at **$921{,}600\text{ baud}$**.
+* **Committed Interface:** **COM UART bridge at $921{,}600\text{ baud}$** (the exact port and baud rate used to capture `team_16_dataset.npz` and demonstrated in our live video; supports $2{,}000{,}000\text{ baud}$ when faster offline dumps are needed).
 * **Throughput & Real-Time Margin:**
-  * Audio payload data rate at 16 kHz `int16`: **$32.00\text{ KB/s}$**.
-  * Packet framing overhead (320 samples = 640 B payload + 13 B framing): **$< 2.0\%$ transport overhead** ($32.65\text{ KB/s}$ wire rate).
-  * Measured hardware capability: COM port sustains **$92.37\text{ KB/s}$** (**$189\%$ real-time margin**); Native USB sustains **$723.42\text{ KB/s}$** (**$>2,100\%$ margin**).
-  * Streaming tests at `speed=1.0` across all 144 audio clips (144.0 seconds) demonstrated **0 sequence gaps, 0 corrupted CRCs, and 0 dropped packets**.
+  * Audio payload rate at 16 kHz `int16`: **$32.00\text{ KB/s}$**; with 13-byte framing per 320-sample ($640\text{ B}$) packet ($2.0\%$ overhead), wire rate is **$32.65\text{ KB/s}$**.
+  * Measured COM @ $921{,}600\text{ baud}$ wire capacity: **$92.37\text{ KB/s}$** ($90.53\text{ KB/s}$ payload) — a **$2.83\times$** wire ratio (**$183\%$ headroom** over real time). With features enabled, COM @ $921{,}600$ sustains **$2.82\times$ real time** with zero loss (and **$6.04\times$** at $2{,}000{,}000\text{ baud}$).
+  * *Why COM over Native USB:* While Native USB has slightly lower latency ($15\text{ ms}$ vs. $22\text{ ms}$) and reaches $4.0\times$ with features on, unregulated bursts (`speed=0`) above $32\text{ KB}$ overflow its $32\text{ KB}$ RX buffer ($142\text{–}150$ CRC errors). COM UART naturally paces transfers at the wire rate with **0 errors** across all 144 clips ($144.07\text{ s}$ at `speed=1.0`).
 
 ---
 
 ### 3. Non-Volatile Power-Cut Storage Architecture
-* **Physical Memory & Partition Allocation:**
-  * Board module: **ESP32-S3 N16R8** (16 MB SPI Flash, 8 MB Octal PSRAM).
-  * Arduino IDE Tools Configuration: Flash Size: **16MB (128Mb)**, Partition Scheme: **16MB with LittleFS (9.9 MB Data Partition)**, PSRAM: **OPI PSRAM**.
-* **Storage Capacity & Power Survival:**
-  * Total duration of 144 one-second clips in `int16`: **$4{,}608{,}000\text{ bytes}$ ($4.61\text{ MB}$)**.
-  * Internal SRAM ($204\text{ KB}$ largest block) can only retain $6.25\text{ s}$ of audio. Audio is streamed directly into **PSRAM** ($8{,}388{,}608\text{ B}$ capacity, $>45\%$ headroom).
-  * Upon stream completion, `cmdSave()` commits the memory buffer to flash file `/rec.bin` using LittleFS.
-  * **Power-Cut Verification:** The board was physically disconnected from all power. Upon reboot, `dump("flash")` confirmed **100% bit-exact survival with matching CRC32 (`0x00000000` bit errors)**. The flash partition retains **$5.29\text{ MB}$ ($>53\%$ free room)** for future OTA firmware updates.
+* **Physical Memory & Exact Arduino IDE Tools Configuration (`ESP32-S3-DevKitC-1 N16R8`):**
+  * **Board:** `ESP32S3 Dev Module`
+  * **USB CDC On Boot:** `Enabled`
+  * **Flash Size:** `16MB (128Mb)`
+  * **Partition Scheme:** `16M Flash (3MB APP/9.9MB FATFS)` *(mounted as LittleFS via the `"ffat"` partition fallback in `setup()`, yielding `fs_total = 10,354,688 B`)*
+  * **PSRAM:** `OPI PSRAM` *(unlocking `psram_size = 8,388,608 B`, `psram_largest = 8,257,524 B`)*
+* **Storage Capacity & Power-Cut Survival:**
+  * All 144 clips in 16 kHz `int16` occupy **$4{,}608{,}000\text{ bytes}$ ($4.39\text{ MiB}$)**.
+  * Internal SRAM has `heap_largest = 204,788 B` ($6.40\text{ s}$ idle), which drops to **$\sim 158{,}966\text{ B}$ ($4.97\text{ s}$)** during `STREAM` after `feat.begin()` allocates $\sim 45\text{ KB}$ for feature tables. Audio is therefore buffered in **8 MB OPI PSRAM** ($>44\%$ free headroom) and persisted to `/rec.bin` on LittleFS via `cmdSave()`.
+  * **Power-Cut Verification:** After streaming (PSRAM CRC32 = `586c50c6`) and calling `SAVE`, the board was physically unplugged and replugged. Upon reboot, volatile **PSRAM did not survive** (`CRC psram` returned `n=0`, `crc=00000000`), while **Flash survived 100% intact**: `CRC flash` and `dump("flash")` ($24.0\text{ s}$) returned all $4{,}608{,}000\text{ B}$ with **exact matching CRC32 `586c50c6`**. The LittleFS partition retains **$5{,}746{,}688\text{ B}$ ($\sim 5.75\text{ MB}$, $55.5\%$ free)** for future logs or models.
 
 ---
 
 ### 4. On-Board Feature Extraction & Compute Budget
-* **Feature Pipeline Specification:** Window $win = 480$ samples ($30\text{ ms}$ Hanning), Hop $hop = 320$ samples ($20\text{ ms}$ interval), $N_{\text{FFT}} = 512$ points, **40 HTK triangular log-mel filterbanks** ($20\text{ Hz}$ to $8{,}000\text{ Hz}$).
-* **Compute Budget & Latency Headroom:**
+* **Feature Pipeline Specification:** $win = 480$ ($30\text{ ms}$ symmetric Hann), $hop = 320$ ($20\text{ ms}$), $N_{\text{FFT}} = 512$, **40 HTK log-mel bands** ($20\text{ Hz} \text{–} 8{,}000\text{ Hz}$).
+* **Compute Budget & Headroom:**
   * Real-Time Budget per hop: **$20{,}000\text{ µs}$ ($20.0\text{ ms}$)**.
-  * *Starter DFT Benchmark:* Took **$1{,}863{,}415\text{ µs}$ ($1.86\text{ s}$)** per frame (budget deficit: $-9,200\%$, lag accumulated to $29.56\text{ s}$, dropping $>96\%$ of incoming audio).
-  * *Optimized Production Firmware (`features.h`):* Implemented in-place Cooley-Tukey Radix-2 FFT with precomputed twiddle and bit-reversal tables. Compute time dropped to **$1{,}250\text{ µs}$ ($1.25\text{ ms}$)**.
-  * **Processing Margin:** **$93.75\%$ CPU idle headroom** ($18.75\text{ ms}$ idle time every 20 ms window for neural network inference).
-* **Return Bandwidth:** 50 frames/s $\times$ 181 bytes/frame = **$9.05\text{ KB/s}$**, trivial for host backchannel logging.
+  * *Starter DFT (`features.h`):* **$1{,}863{,}415\text{ µs}$ ($1.86\text{ s}$)** per frame on COM ($1{,}863{,}390\text{ µs}$ on USB) — $93\times$ over budget, accumulating $29.56\text{ s}$ lag and returning only $16/499$ frames.
+  * *Optimized Radix-2 FFT (`features.h`):* Measured **$1{,}718\text{ µs}$ average ($1{,}866\text{ µs}$ max)** across the full 144-clip run on COM ($1{,}711\text{ µs}$ on USB) — a **$1{,}084\times$ speedup** using **$8.6\%$** of the budget and leaving **$91.4\%$ CPU headroom** ($18.28\text{ ms}$ idle per hop for downstream inference).
+* **Return Bandwidth:** $50\text{ frames/s} \times (8 + 160)\text{ B} = \mathbf{8{,}400\text{ B/s}}$ payload (**$9{,}050\text{ B/s}$** on the wire with 13-byte framing).
 
 ---
 
-### 5. Domain Shift & Downstream Model Impact
-* **Acoustic Domain Shift:** Frame-by-frame comparison against unquantized 32-bit floating-point laptop features across 7,056 frames revealed an overall mean difference of **$0.0057\text{ dB}$** (worst-case: $0.1174\text{ dB}$).
-* **Root Cause:** Comparing board output against NumPy on identical quantised samples demonstrated an error of **$0.00000342\text{ dB}$**, proving our board math is bit-exact with IEEE-754 math. The microscopic $0.0057\text{ dB}$ difference is entirely 16-bit quantization noise floor.
-* **Downstream Classifier Impact:** A nearest-centroid keyword classifier evaluated on 48 held-out test clips achieved **$77.08\%$ accuracy on ideal laptop features** and **$77.08\%$ accuracy on board-generated features** (**$0.00\%$ domain shift drop**). In contrast, `int8` reduced accuracy to $62.5\%$, and 8 kHz unfiltered collapsed to $16.7\%$.
+### 5. Loss Accounting, Domain Shift & Downstream Impact
+* **Zero Loss Proven:** Full 144-clip stream (`speed=1.0`, $144.07\text{ s}$) verified `packets_sent = 7,200`, `frames_ok = 7,201`, `seq_gaps = 0`, `bad_crc = 0`, `uart_errors = 0`, `samples = 2,304,000`, and `features = 7,199/7,199` (`lost_features = 0`). Dropping 143 clip-straddling frames yielded **7,056 pure labelled frames** (1,176/class) in `team_16_dataset.npz`.
+* **Domain Shift & Classifier:** Board features differed from unquantised float32 laptop features by **$0.0057\text{ dB}$ mean** ($0.1174\text{ dB}$ max). Comparing board vs. NumPy on identical quantised samples gave **$0.00000342\text{ dB}$ ($3.42\text{ µdB}$)**, proving board math is bit-accurate and the $0.0057\text{ dB}$ gap is purely 16-bit quantisation noise. A nearest-centroid classifier (96 train / 48 test clips) scored **$77.08\%$ (37/48)** on both laptop and board features (**$0.00\%$ accuracy drop**), whereas `int8` ($S=1.0$) dropped to $62.50\%$, `int8` ($S=0.25$) to $50.00\%$, and 8 kHz unfiltered collapsed to $16.67\%$ (exact 6-class random chance).
 
 ---
 
-### 6. Vulnerability Assessment: The One Thing Most Likely to Break the Design
-* **The Vulnerability:** **Microcontroller Cold Boot Reset via Host DTR/RTS Line Toggling.**
-* **Mechanism & Remediation:** Both the CH343 UART bridge and USB CDC peripheral monitor virtual control lines (`DTR`/`RTS`). If the host application abruptly closes or re-initializes the serial handle while LittleFS is committing the audio block during a doorbell ring, hardware auto-reset circuitry pulls the `EN` pin low. This triggers an involuntary hard reset that can corrupt LittleFS inode structures. Production deployment must disable hardware DTR-reset coupling or implement dual-bank transactional LittleFS writes.
+### 6. Vulnerability Assessment: What Is Most Likely to Break This Design
+1. **Lost Packet 0 Edge Case in Gap Recovery:** Our gap handler (`st.lastSeq >= 0 && seq != st.lastSeq + 1`) catches any dropped packet *after* packet 0, but if **packet 0 itself** is dropped, `st.lastSeq` starts at `-1` and no gap is detected—shifting every downstream `first_sample` by one packet. Fix: initialize `gap = (st.lastSeq >= 0) ? (seq - st.lastSeq - 1) : seq`.
+2. **Host DTR/RTS Reset During LittleFS Flash Writes:** Re-opening the serial port while `cmdSave()` is writing $4.61\text{ MB}$ to NOR flash (~70–90 s) pulls `EN` low via auto-reset circuitry, risking LittleFS corruption. Production hardware should decouple DTR reset and use atomic write-to-temp + rename.
