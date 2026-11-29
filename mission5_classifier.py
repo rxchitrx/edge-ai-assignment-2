@@ -7,9 +7,14 @@ Tests classification accuracy under:
   2. Board features (16 kHz, i16, S=1.0) -> Domain shift evaluation
   3. int8 (S = 1.0)
   4. int8 (S = 0.25)
-  5. 8 kHz without antialias filter
+  5. 8 kHz without antialias filter, against the 16 kHz centroids (cross-rate: unfair,
+     because the 40 mel bands cover different frequencies at 8 kHz and at 16 kHz)
+  6. Fair 8 kHz baseline: centroids trained on 8 kHz filtered, tested on 8 kHz filtered
+  7. Fair 8 kHz aliasing: centroids trained on 8 kHz filtered, tested on 8 kHz unfiltered
 Provides numbers to justify final choice of configuration to ship.
 """
+from collections import Counter
+
 import numpy as np
 import matplotlib.pyplot as plt
 from team_audio import CLASSES, clip_list, get_clip
@@ -135,19 +140,59 @@ def main():
         audio_8k = get_clip(TEAM, cid, fs=8000, antialias=False)
         feats = extract_features(audio_8k, fs=8000, win=240, hop=160, nfft=NFFT, mels=MELS)
         alias_8k_clip_feats.append(extract_clip_vector(feats))
-    acc_alias_8k, _ = evaluate_test(np.array(alias_8k_clip_feats), "5. 8 kHz Unfiltered (Aliasing noise)")
+    acc_alias_8k, preds_cross = evaluate_test(np.array(alias_8k_clip_feats),
+                                              "5. 8 kHz Unfiltered (CROSS-RATE, unfair)")
+    print(f"     predictions: {dict(Counter(preds_cross.tolist()))}")
+    print("     NOTE: centroids above were trained on 16 kHz features (40 bands over 20-8000 Hz),")
+    print("     but these test vectors are 8 kHz features (40 bands over 20-4000 Hz). Band n means a")
+    print("     different frequency in the two, so this result measures the rate mismatch, not aliasing.")
+
+    # F. Fair matched-rate 8 kHz evaluation: train AND test at 8 kHz
+    #    Baseline: 8 kHz filtered -> 8 kHz filtered.  Shift: 8 kHz filtered -> 8 kHz unfiltered.
+    def clip_vecs_8k(indices, antialias):
+        out = []
+        for i in indices:
+            cid, _ = clips[i]
+            a = get_clip(TEAM, cid, fs=8000, antialias=antialias)
+            out.append(extract_clip_vector(
+                extract_features(a, fs=8000, win=240, hop=160, nfft=NFFT, mels=MELS)))
+        return np.array(out)
+
+    X8_train = clip_vecs_8k(train_indices, antialias=True)
+    m8 = np.mean(X8_train, axis=0)
+    s8 = np.std(X8_train, axis=0) + 1e-8
+    cent8 = {cls: np.mean(((X8_train - m8) / s8)[y_train == cls], axis=0) for cls in CLASSES}
+
+    def evaluate_8k(X_raw, name):
+        Xn = (X_raw - m8) / s8
+        preds = np.array([min(cent8, key=lambda c: np.linalg.norm(v - cent8[c])) for v in Xn])
+        n_ok = int(np.sum(preds == y[test_indices]))
+        acc = 100.0 * n_ok / len(test_indices)
+        print(f"  {name:<38} : Accuracy = {acc:6.2f}% ({n_ok}/{len(test_indices)})")
+        print(f"     predictions: {dict(Counter(preds.tolist()))}")
+        return acc
+
+    acc_8k_fair_base = evaluate_8k(clip_vecs_8k(test_indices, antialias=True),
+                                   "6. 8 kHz Filtered (fair 8k baseline)")
+    acc_8k_fair_alias = evaluate_8k(clip_vecs_8k(test_indices, antialias=False),
+                                    "7. 8 kHz Unfiltered (fair 8k aliasing)")
+    print(f"\n  Aliasing effect at matched rate: {acc_8k_fair_base:.2f}% -> {acc_8k_fair_alias:.2f}% "
+          f"({acc_8k_fair_alias - acc_8k_fair_base:+.2f} points)")
 
     # 4. Accuracy Comparison Plot
-    fig, ax = plt.subplots(figsize=(10, 5.5))
+    fig, ax = plt.subplots(figsize=(13, 5.8))
     names = [
         "Laptop (float32)\nBaseline",
         "Board (i16, S=1)\nHardware Match",
         "int8 (S=1.0)\nQuantised",
         "int8 (S=0.25)\nClipped",
-        "8 kHz Unfiltered\nAliased"
+        "8 kHz Unfiltered\ncross-rate\n(16k-trained, unfair)",
+        "8 kHz Filtered\nfair 8k baseline\n(8k-trained)",
+        "8 kHz Unfiltered\nfair 8k aliasing\n(8k-trained)",
     ]
-    accs = [acc_laptop, acc_board, acc_i8_s1, acc_i8_s025, acc_alias_8k]
-    colors = ['#2ca02c', '#1f77b4', '#ff7f0e', '#d62728', '#7f7f7f']
+    accs = [acc_laptop, acc_board, acc_i8_s1, acc_i8_s025, acc_alias_8k,
+            acc_8k_fair_base, acc_8k_fair_alias]
+    colors = ['#2ca02c', '#1f77b4', '#ff7f0e', '#d62728', '#c7c7c7', '#9467bd', '#7f7f7f']
 
     bars = ax.bar(names, accs, color=colors, width=0.55)
     ax.set_ylabel("Classification Accuracy (%)", fontsize=12, fontweight="bold")
