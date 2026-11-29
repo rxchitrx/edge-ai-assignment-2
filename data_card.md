@@ -21,7 +21,7 @@ Generated via `team_audio.py` (`team=16`) from `speech_pool.npz` (synthesised sp
 **Zero packets, samples, or feature frames were lost:**
 - `packets_sent = 7,200` vs `board["frames_ok"] = 7,201` (7,200 data + 1 `END` frame).
 - `seq_gaps = 0`, `bad_crc = 0`, `uart_errors = 0`, `bad_crc_back = 0`, `store_full = 0`.
-- `board["samples"] = 2,304,000` (exact match to `144 × 16,000`) and `board["stored"] = 4,608,000 B` (CRC-32 verified `586c50c6` in PSRAM and Flash after power cycle).
+- `board["samples"] = 2,304,000` (exact match to `144 × 16,000`) and `board["stored"] = 4,608,000 B` (CRC-32 verified `586c50c6` in PSRAM before power cut and in Flash after power cycle; PSRAM is volatile and wiped to `n=0, crc=00000000` on replug).
 - `received_features = 7,199` vs `expected_features = 7,199` (`lost_features = 0`).
 - Sequence-gap resilience was independently verified using `skip=(10, 11, 200)`: our firmware resets the sliding window and anchors `first_sample` to `seq * pktSamples`, pinpointing `[10, 11, 200]` with zero downstream label drift.
 

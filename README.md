@@ -1,3 +1,27 @@
+## Team 16 (Team MH) — Submission Index
+
+**Members:** Rachit Mittal, Sambhav Badaya, Rishi Agarwal, Samith D  
+**Board:** ESP32-S3-DevKitC-1 N16R8 (`fs=16,000 Hz`, `antialias=True`, `fmt=i16`, `scale=1.0`, COM UART @ `921,600 baud`, `40` log-mel bands, `win=480`, `hop=320`, `nfft=512`, `avg=1,718 µs/frame`)
+
+**Arduino IDE Tools Settings (`doorbell_board_starter/`):**
+- **Board:** `ESP32S3 Dev Module`
+- **USB CDC On Boot:** `Enabled`
+- **Flash Size:** `16MB (128Mb)`
+- **Partition Scheme:** `16M Flash (3MB APP/9.9MB FATFS)` *(mounted as LittleFS via `"ffat"` fallback in `setup()` → `fs_total = 10,354,688 B`)*
+- **PSRAM:** `OPI PSRAM` *(`psram_size = 8,388,608 B`)*
+
+**Repository Guide:**
+| Mission / Deliverable | Files |
+|---|---|
+| **Board Firmware** | `doorbell_board_starter/doorbell_board_starter.ino`, `doorbell_board_starter/features.h`, `board_link.py` |
+| **Mission 1 (Pipe)** | `mission1_pipe.py`, `mission1_realtime.py`, `mission1_packets.py` |
+| **Mission 2 (Signal & Storage)** | `audio_codec.py`, `mission2_signal.py`, `mission2_aliasing.png`, `mission2_storage.py` |
+| **Mission 3 (On-Board Features)** | `features_numpy.py`, `mission3_plots.py`, `mission3_classes_mel.png`, `mission3_verify.py`, `mission3_bench.py` |
+| **Mission 4 (Dataset & Data Card)** | `mission4_accounting.py`, `team_16_dataset.npz`, `data_card.md` |
+| **Mission 5 & Report PDF** | Mission 5 evaluation scripts and compiled Mission 1–5 PDF + Commitment Memo (in submission bundle) |
+
+---
+
 # Module 2: The Doorbell's Ears
 
 **AI255TBD Edge AI · Module 2 assignment: Sensor Data Acquisition on the Board**
