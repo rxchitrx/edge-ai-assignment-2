@@ -225,17 +225,17 @@ Embedded deployment introduces quantisation noise, clipping, and aliasing. Measu
 3. 8 kHz unfiltered will suffer massive mid-band distortion from the aliased $1{,}814\text{ Hz}$ whine, collapsing accuracy.
 
 ### 4. Method
-- Compared all 7,056 **board-computed frames** (`team_16_dataset.npz`, 16 kHz `i16`, $S=1.0$) against ideal float32 laptop features (`mission5_comparison.py` → `mission5_laptop_vs_board.png`) and separated board math vs. quantisation noise.
-- Evaluated the three degraded settings (`int8 S=1.0`, `int8 S=0.25`, `8 kHz antialias=False`) in `mission5_task3_settings.py` (`mission5_settings_heatmaps.png`). **Note:** these three degraded settings were computed in **NumPy on the quantised/downsampled audio** rather than streamed through the board; this is justified by our Task 2 proof that board math matches NumPy to **$0.00000342\text{ dB}$ ($3.42\text{ µdB}$)**, so on-board execution adds negligible error beyond quantisation/aliasing.
+- Compared all 7,056 **board-computed frames** (`team_16_dataset.npz`, 16 kHz `i16`, $S=1.0$) against ideal float32 laptop features (`mission5_comparison.py` → `mission5_laptop_vs_board.png`) and separated board math vs. quantisation noise by running NumPy on the same quantised samples the board received (`mission5_cause.py`).
+- Evaluated the three degraded settings (`int8 S=1.0`, `int8 S=0.25`, `8 kHz antialias=False`) in `mission5_task3_settings.py` (`mission5_settings_heatmaps.png`). **Note:** these three degraded settings were computed in **NumPy on the quantised/downsampled audio** rather than streamed through the board; this is justified by our Task 2 proof that board math matches NumPy to **$0.00000312\text{ dB}$ ($3.12\text{ µdB}$ mean, $0.000156\text{ dB}$ worst)**, so on-board execution adds negligible error beyond quantisation/aliasing.
 - Trained a nearest-centroid classifier (`mission5_classifier.py` → `mission5_classifier_accuracies.png`) on 80-D clip vectors (per-clip mean and std of 40 bands, standardised on the training set) using 2/3 train (96 clips) and 1/3 test (48 clips). For the 8 kHz setting we also trained a second set of centroids on 8 kHz filtered laptop features, so the aliasing test compares features at the same sampling rate.
 
 ### 5. Observations
 - **16 kHz `i16` Board vs. Laptop Float32 (7,056 frames):**
   - Mean difference: **$0.0057\text{ dB}$** | Worst-case: **$0.1174\text{ dB}$** | RMS: **$0.0090\text{ dB}$** (`_silence` mean $0.0074\text{ dB}$; word classes $0.0051\text{–}0.0058\text{ dB}$).
 - **Cause Separation:**
-  - Board vs. NumPy on *same quantised* samples: **$0.00000342\text{ dB}$ ($3.42\text{ µdB}$)**.
-  - 16-bit quantisation noise: **$0.005705\text{ dB}$** ($99.999\%$ of total difference).
-- **Degraded Settings (NumPy on quantised/downsampled audio, justified by $3.42\text{ µdB}$ board-vs-NumPy identity):**
+  - Board vs. NumPy on *same quantised* samples: **$0.00000312\text{ dB}$ ($3.12\text{ µdB}$ mean, $0.000156\text{ dB}$ worst)**.
+  - 16-bit quantisation noise: **$0.005705\text{ dB}$** (essentially $100\%$ of the total difference).
+- **Degraded Settings (NumPy on quantised/downsampled audio, justified by $3.12\text{ µdB}$ board-vs-NumPy identity):**
   - `int8` ($S=1.0$): mean = **$1.800\text{ dB}$**, max = $18.43\text{ dB}$ (quantisation floor in quiet bands).
   - `int8` ($S=0.25$): mean = **$1.255\text{ dB}$**, max = $37.90\text{ dB}$ (speech clipping).
   - `8 kHz` unfiltered (vs. 8 kHz filtered laptop): mean = **$8.076\text{ dB}$**, max = $51.30\text{ dB}$ (aliasing spike around $1{,}814\text{ Hz}$).
@@ -259,7 +259,7 @@ We ship **16 kHz, anti-alias filter on, `int16`, $S = 1.0$, COM @ 921,600 baud, 
 
 ### 8. LLM Log
 - *Prompt:* Asked for nearest-centroid standardisation details and script structure for `mission5_comparison.py`, `mission5_task3_settings.py`, and `mission5_classifier.py`.
-- *Verification:* Confirmed $3.42\text{ µdB}$ board-vs-NumPy agreement and $77.08\%$ vs. $77.08\%$ zero-drop accuracy on `team_16_dataset.npz`.
+- *Verification:* Confirmed $3.12\text{ µdB}$ board-vs-NumPy agreement and $77.08\%$ vs. $77.08\%$ zero-drop accuracy on `team_16_dataset.npz`.
 
 ---
 

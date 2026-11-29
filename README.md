@@ -18,7 +18,7 @@
 | **Mission 2 (Signal & Storage)** | `audio_codec.py`, `mission2_signal.py`, `mission2_aliasing.png`, `mission2_storage.py` |
 | **Mission 3 (On-Board Features)** | `features_numpy.py`, `mission3_plots.py`, `mission3_classes_mel.png`, `mission3_verify.py`, `mission3_bench.py` |
 | **Mission 4 (Dataset & Data Card)** | `mission4_accounting.py`, `team_16_dataset.npz`, `data_card.md` |
-| **Mission 5 (Laptop vs Board)** | `mission5_comparison.py`, `mission5_task3_settings.py`, `mission5_classifier.py`, `mission5_laptop_vs_board.png`, `mission5_settings_heatmaps.png`, `mission5_classifier_accuracies.png` |
+| **Mission 5 (Laptop vs Board)** | `mission5_comparison.py`, `mission5_cause.py`, `mission5_task3_settings.py`, `mission5_classifier.py`, `mission5_laptop_vs_board.png`, `mission5_settings_heatmaps.png`, `mission5_classifier_accuracies.png` |
 | **Report (source for the PDF)** | `mission_records.md`, `commitment_memo.md`, `llm_log.md`, `data_card.md` |
 
 ---

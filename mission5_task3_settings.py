@@ -78,7 +78,8 @@ def main():
     # Heatmap 1: int8 S=1.0
     im1 = axes[0].imshow(diff_i8_s1[:n_show].T, origin="lower", aspect="auto", cmap="magma",
                          vmin=0, vmax=15, interpolation="nearest")
-    axes[0].set_title("(A) Setting 1: int8 Quantisation Error (S = 1.0, 16 kHz) | Mean: 1.48 dB, Max: 18.2 dB",
+    axes[0].set_title(f"(A) Setting 1: int8 Quantisation Error (S = 1.0, 16 kHz) | "
+                      f"Mean: {np.mean(diff_i8_s1):.2f} dB, Max: {np.max(diff_i8_s1):.1f} dB",
                       fontsize=12, fontweight="bold")
     axes[0].set_ylabel("Mel Band Index")
     fig.colorbar(im1, ax=axes[0], label="|dB| diff")
@@ -86,7 +87,8 @@ def main():
     # Heatmap 2: int8 S=0.25
     im2 = axes[1].imshow(diff_i8_s025[:n_show].T, origin="lower", aspect="auto", cmap="magma",
                          vmin=0, vmax=15, interpolation="nearest")
-    axes[1].set_title("(B) Setting 2: int8 with Small Scale (S = 0.25, 16 kHz) | Clipping at peaks, lower noise floor",
+    axes[1].set_title(f"(B) Setting 2: int8 with Small Scale (S = 0.25, 16 kHz) | "
+                      f"Mean: {np.mean(diff_i8_s025):.2f} dB, Max: {np.max(diff_i8_s025):.1f} dB (clipping)",
                       fontsize=12, fontweight="bold")
     axes[1].set_ylabel("Mel Band Index")
     fig.colorbar(im2, ax=axes[1], label="|dB| diff")
@@ -94,7 +96,8 @@ def main():
     # Heatmap 3: 8 kHz unfiltered vs filtered
     im3 = axes[2].imshow(diff_8k_alias[:n_show].T, origin="lower", aspect="auto", cmap="magma",
                          vmin=0, vmax=25, interpolation="nearest")
-    axes[2].set_title("(C) Setting 3: 8 kHz Aliasing Distortion (Unfiltered vs Filtered) | Injected aliased peaks",
+    axes[2].set_title(f"(C) Setting 3: 8 kHz Unfiltered vs Filtered (aliasing) | "
+                      f"Mean: {np.mean(diff_8k_alias):.2f} dB, Max: {np.max(diff_8k_alias):.1f} dB",
                       fontsize=12, fontweight="bold")
     axes[2].set_ylabel("Mel Band Index")
     axes[2].set_xlabel("Frame Index (20 ms hop)")
