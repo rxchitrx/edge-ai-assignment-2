@@ -63,8 +63,9 @@ USB CDC ignores software baud rates, but blasting unregulated data (`speed=0`) f
 
 ### 8. LLM Log
 - *Pre-Mission 1 Prompt:* "How many bytes per second can you send to an ESP32-S3 over USB?"
-- *LLM Response:* Predicted $300\text{–}800\text{ KB/s}$ sustained on native USB (baud-independent) and `baud / 10` on COM UART. Also helped draft `mission1_pipe.py`, `mission1_realtime.py`, `mission1_packets.py` and diagnosed the `st.tLast` CRC-freeze bug.
-- *Board Verdict:* COM matched `baud / 10`, **but Native USB contradicted the 300–800 KB/s prediction**: the laptop pushed $\sim 660\text{ KB/s}$, yet the board only sustained **$218.2\text{ KB/s}$** cleanly before overflowing its 32 KB RX buffer.
+- *LLM Response (as recorded before measuring):* Native USB Full Speed has a theoretical ceiling of about $1.5\text{ MB/s}$ (12 Mbps), with practical USB CDC throughput of $800\text{ KB/s}$ to $1.2\text{ MB/s}$ depending on the host driver and buffer sizes. The COM port is limited to `baud / 10`. The LLM also helped draft `mission1_pipe.py`, `mission1_realtime.py` and `mission1_packets.py`, and diagnosed the `st.tLast` CRC-freeze bug.
+- *Board Verdict:* COM matched `baud / 10`. **Native USB contradicted the 800 KB/s–1.2 MB/s prediction**: the laptop pushed $\sim 660\text{ KB/s}$, but the board sustained only **$218.2\text{ KB/s}$** cleanly before overflowing its 32 KB RX buffer. Our first write-up said a $1.41\text{ MB/s}$ reading "confirmed" the LLM. That reading was the `board["ms"]` freeze artifact described in section 6.
+- *Correction note:* an intermediate revision of this record (commit `b50b26f`) replaced the LLM's recorded answer with a different range ($300\text{–}800\text{ KB/s}$). We have restored the answer as originally recorded (commit `b0737f7`).
 
 ---
 
@@ -155,12 +156,13 @@ At `fs = 16,000 Hz` and `hop = 320` ($20\text{ ms}$), the board has a hard real-
 - Eliminating runtime `cosf`/`sinf` calls via Radix-2 FFT + twiddle tables shifted the system from severely compute-bound ($1.86\text{ s}$) to pipe-bound on COM ($1.72\text{ ms}$, $91.4\%$ CPU headroom).
 
 ### 7. What We Learnt
-Precomputing twiddle and bit-reversal tables turns a $93\times$ real-time failure into $91.4\%$ idle headroom with $<0.0001\text{ dB}$ error. Switching to 13 MFCCs at 10 ms hop doubles temporal resolution while cutting return bandwidth by $28\%$.
+Precomputing twiddle and bit-reversal tables turns a $93\times$ real-time failure into $91.4\%$ idle headroom with $<0.0001\text{ dB}$ error. Switching to 13 MFCCs at 10 ms hop doubles temporal resolution and still lowers return bandwidth. Per frame, 13 MFCCs reduce the feature payload by $67.5\%$ ($52\text{ B}$ vs. $160\text{ B}$ of floats), and at twice the frame rate the total payload drops by $28.6\%$ ($6{,}000$ vs. $8{,}400\text{ B/s}$). With framing included, that is a $19.3\%$ reduction on the wire ($7{,}300$ vs. $9{,}050\text{ B/s}$).
 
 ### 8. LLM Log
 - *Pre-Mission 3 Prompt:* "How long does a 512-point FFT take on an ESP32-S3?"
-- *LLM Response:* Predicted $150\text{–}400\text{ µs}$ for plain C++ Radix-2 FFT ($40\text{–}90\text{ µs}$ ESP-DSP) and $30\text{–}80\text{ ms}$ for naive $O(N^2)$ DFT. Also helped fix the NumPy array bug and add accuracy/speed-sweep checks to `mission3_bench.py`.
-- *Board Verdict:* **Starter DFT contradicted the 30–80 ms prediction**—actual time was **$1{,}863\text{ ms}$** ($>20\times$ slower). Optimized `compute()` ran in **$1{,}711\text{–}1{,}718\text{ µs}$** (higher than FFT-only estimates because it also runs windowing, power spectrum, 40-band Mel dot products, and `log10f`).
+- *LLM Response (as recorded before measuring):* A naive DFT takes about $1.5\text{–}2.0\text{ s}$ per frame, a C++ Radix-2 FFT about $1\text{–}2\text{ ms}$, and assembly-optimised ESP-DSP about $80\text{–}120\text{ µs}$. The LLM also helped fix the NumPy array bug and add the accuracy and speed-sweep checks to `mission3_bench.py`.
+- *Board Verdict:* The naive DFT prediction was **confirmed**: we measured **$1.86\text{ s}$** per frame. The Radix-2 prediction was **confirmed** for our whole `compute()`, which ran in **$1{,}711\text{–}1{,}718\text{ µs}$**. That time includes windowing, the power spectrum, 40 mel dot products and `log10f`, not only the FFT. We did not test ESP-DSP, so the $80\text{–}120\text{ µs}$ claim is unverified.
+- *Correction note:* an intermediate revision of this record (commit `b50b26f`) replaced the LLM's recorded answer with different figures ($30\text{–}80\text{ ms}$ naive, $150\text{–}400\text{ µs}$ Radix-2). We have restored the answer as originally recorded (commit `b0737f7`, and Query 3.1 in `llm_log.md`).
 
 ---
 
@@ -225,7 +227,7 @@ Embedded deployment introduces quantisation noise, clipping, and aliasing. Measu
 ### 4. Method
 - Compared all 7,056 **board-computed frames** (`team_16_dataset.npz`, 16 kHz `i16`, $S=1.0$) against ideal float32 laptop features (`mission5_comparison.py` → `mission5_laptop_vs_board.png`) and separated board math vs. quantisation noise.
 - Evaluated the three degraded settings (`int8 S=1.0`, `int8 S=0.25`, `8 kHz antialias=False`) in `mission5_task3_settings.py` (`mission5_settings_heatmaps.png`). **Note:** these three degraded settings were computed in **NumPy on the quantised/downsampled audio** rather than streamed through the board; this is justified by our Task 2 proof that board math matches NumPy to **$0.00000342\text{ dB}$ ($3.42\text{ µdB}$)**, so on-board execution adds negligible error beyond quantisation/aliasing.
-- Trained a nearest-centroid classifier (`mission5_classifier.py` → `mission5_classifier_accuracies.png`) on 80-D clip vectors (per-clip mean and std of 40 bands, standardised on the training set) using 2/3 train (96 clips) and 1/3 test (48 clips).
+- Trained a nearest-centroid classifier (`mission5_classifier.py` → `mission5_classifier_accuracies.png`) on 80-D clip vectors (per-clip mean and std of 40 bands, standardised on the training set) using 2/3 train (96 clips) and 1/3 test (48 clips). For the 8 kHz setting we also trained a second set of centroids on 8 kHz filtered laptop features, so the aliasing test compares features at the same sampling rate.
 
 ### 5. Observations
 - **16 kHz `i16` Board vs. Laptop Float32 (7,056 frames):**
@@ -242,7 +244,12 @@ Embedded deployment introduces quantisation noise, clipping, and aliasing. Measu
   - **Board 16 kHz `int16` ($S=1.0$):** **$77.08\%$ (37/48)** — **$0.00\%$ domain shift drop**
   - `int8` ($S=1.0$): **$62.50\%$ (30/48)** ($-14.58\%$ drop)
   - `int8` ($S=0.25$): **$50.00\%$ (24/48)** ($-27.08\%$ drop)
-  - `8 kHz` unfiltered: **$16.67\%$ (8/48)** ($-60.41\%$ drop — **exact 6-class random chance**, $1/6$: the strong aliased $1{,}814\text{ Hz}$ regulator whine shifts every clip's mid-band spectrum into the same region, causing the classifier to collapse onto a single predicted class across test clips).
+  - `8 kHz` unfiltered, **cross-rate (unfair)**: **$16.67\%$ (8/48)**, with all 48 test clips predicted as `go`. The centroids here were trained on 16 kHz features, whose 40 mel bands span $20\text{–}8{,}000\text{ Hz}$, but tested on 8 kHz features, whose 40 bands span $20\text{–}4{,}000\text{ Hz}$. Band $n$ means a different frequency in each, so this number measures the **sampling-rate mismatch, not aliasing**.
+  - **Fair matched-rate 8 kHz evaluation** (centroids trained on 8 kHz *filtered* laptop features, same 96/48 split):
+    - 8 kHz filtered → 8 kHz filtered (fair baseline): **$60.42\%$ (29/48)**, with predictions spread across all six classes.
+    - 8 kHz filtered → 8 kHz **unfiltered** (fair aliasing shift): **$20.83\%$ (10/48)**, with 46 of 48 clips predicted as `_unknown`.
+    - **Aliasing alone costs $-39.58$ percentage points** ($60.42\% \to 20.83\%$), not $-60.4$ points from $77\%$.
+- **Skeptic finding (what broke):** our first 8 kHz result ($16.67\%$, exactly $1/6$) looked like random chance, so we checked the predictions: all 48 clips were `go`. The cause was training on 16 kHz features and testing on 8 kHz ones. We added the matched-rate test (cases 6 and 7 in `mission5_classifier.py`) to separate the rate mismatch from true aliasing damage.
 
 ### 6. Analysis
 Our shipping configuration (`16 kHz, antialias=True, i16, S=1.0`, COM @ `921,600 baud`, 40 log-mel) introduces $0.00\%$ classifier degradation, uses only $8.6\%$ of the compute budget ($91.4\%$ headroom), has $183\%$ transport headroom, and retains $55.5\%$ free Flash space.
