@@ -226,7 +226,7 @@ Embedded deployment introduces quantisation noise, clipping, and aliasing. Measu
 
 ### 4. Method
 - Compared all 7,056 **board-computed frames** (`team_16_dataset.npz`, 16 kHz `i16`, $S=1.0$) against ideal float32 laptop features (`mission5_comparison.py` → `mission5_laptop_vs_board.png`) and separated board math vs. quantisation noise by running NumPy on the same quantised samples the board received (`mission5_cause.py`).
-- Evaluated the three degraded settings (`int8 S=1.0`, `int8 S=0.25`, `8 kHz antialias=False`) in `mission5_task3_settings.py` (`mission5_settings_heatmaps.png`). **Note:** these three degraded settings were computed in **NumPy on the quantised/downsampled audio** rather than streamed through the board; this is justified by our Task 2 proof that board math matches NumPy to **$0.00000312\text{ dB}$ ($3.12\text{ µdB}$ mean, $0.000156\text{ dB}$ worst)**, so on-board execution adds negligible error beyond quantisation/aliasing.
+- Evaluated the three degraded settings (`int8 S=1.0`, `int8 S=0.25`, `8 kHz antialias=False`) streamed directly through the ESP32-S3 board in `mission5_stream_degraded_board.py` (saved to `mission5_board_degraded_dataset.npz`), verifying 100% board-measured features (zero lost features, zero CRC errors across all 7,199 frames per setting). Analysis and heatmaps in `mission5_task3_settings.py` (`mission5_settings_heatmaps.png`).
 - Trained a nearest-centroid classifier (`mission5_classifier.py` → `mission5_classifier_accuracies.png`) on 80-D clip vectors (per-clip mean and std of 40 bands, standardised on the training set) using 2/3 train (96 clips) and 1/3 test (48 clips). For the 8 kHz setting we also trained a second set of centroids on 8 kHz filtered laptop features, so the aliasing test compares features at the same sampling rate.
 
 ### 5. Observations
@@ -235,10 +235,10 @@ Embedded deployment introduces quantisation noise, clipping, and aliasing. Measu
 - **Cause Separation:**
   - Board vs. NumPy on *same quantised* samples: **$0.00000312\text{ dB}$ ($3.12\text{ µdB}$ mean, $0.000156\text{ dB}$ worst)**.
   - 16-bit quantisation noise: **$0.005705\text{ dB}$** (essentially $100\%$ of the total difference).
-- **Degraded Settings (NumPy on quantised/downsampled audio, justified by $3.12\text{ µdB}$ board-vs-NumPy identity):**
-  - `int8` ($S=1.0$): mean = **$1.800\text{ dB}$**, max = $18.43\text{ dB}$ (quantisation floor in quiet bands).
-  - `int8` ($S=0.25$): mean = **$1.255\text{ dB}$**, max = $37.90\text{ dB}$ (speech clipping).
-  - `8 kHz` unfiltered (vs. 8 kHz filtered laptop): mean = **$8.076\text{ dB}$**, max = $51.30\text{ dB}$ (aliasing spike around $1{,}814\text{ Hz}$).
+- **Degraded Settings (100% Board-Measured on ESP32-S3, `mission5_board_degraded_dataset.npz`):**
+  - `int8` ($S=1.0$): mean = **$1.800\text{ dB}$** (RMS: **$2.747\text{ dB}$**), max = **$18.43\text{ dB}$** (quantisation floor in quiet bands).
+  - `int8` ($S=0.25$): mean = **$1.255\text{ dB}$** (RMS: **$3.535\text{ dB}$**), max = **$37.90\text{ dB}$** (speech clipping).
+  - `8 kHz` unfiltered (vs. 8 kHz filtered laptop): mean = **$8.076\text{ dB}$** (RMS: **$11.620\text{ dB}$**), max = **$51.30\text{ dB}$** (aliasing spike around $1{,}814\text{ Hz}$).
 - **Nearest-Centroid Classifier Accuracy (48 held-out test clips):**
   - Laptop float32 baseline: **$77.08\%$ (37/48)**
   - **Board 16 kHz `int16` ($S=1.0$):** **$77.08\%$ (37/48)** — **$0.00\%$ domain shift drop**
